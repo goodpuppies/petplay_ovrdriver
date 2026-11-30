@@ -2,10 +2,15 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const driver = b.addLibrary(.{ .name = "driver_petplay", .linkage = .dynamic, .root_module = b.createModule(.{ .root_source_file = b.path("src/driver.zig"), .target = target, .optimize = optimize, .link_libc = true }) });
-    driver.root_module.addIncludePath(b.path("vendor/vulkan"));
-    const install = b.addInstallFile(driver.getEmittedBin(), "petplay/bin/linux64/driver_petplay.so");
+    // SteamVR loads the shim, which loads the driver beside it and swaps in rebuilds of it
+    // (src/shim.zig, HOT-RELOAD.md).
+    const shim = b.addLibrary(.{ .name = "driver_petplay", .linkage = .dynamic, .root_module = b.createModule(.{ .root_source_file = b.path("src/shim.zig"), .target = target, .optimize = optimize, .link_libc = true }) });
+    const install = b.addInstallFile(shim.getEmittedBin(), "petplay/bin/linux64/driver_petplay.so");
     b.getInstallStep().dependOn(&install.step);
+    const driver = b.addLibrary(.{ .name = "driver_petplay_impl", .linkage = .dynamic, .root_module = b.createModule(.{ .root_source_file = b.path("src/driver.zig"), .target = target, .optimize = optimize, .link_libc = true }) });
+    driver.root_module.addIncludePath(b.path("vendor/vulkan"));
+    const install_impl = b.addInstallFile(driver.getEmittedBin(), "petplay/bin/linux64/driver_petplay_impl.so");
+    b.getInstallStep().dependOn(&install_impl.step);
     b.installFile("driver.vrdrivermanifest", "petplay/driver.vrdrivermanifest");
     b.installFile("resources/settings/default.vrsettings", "petplay/resources/settings/default.vrsettings");
     b.installFile("resources/input/synthetic_controller_profile.json", "petplay/resources/input/synthetic_controller_profile.json");
@@ -34,6 +39,13 @@ pub fn build(b: *std.Build) void {
     run.addFileArg(testlib.getEmittedBin());
     const test_step = b.step("test", "Validate pure Zig ABI with official-header C++ consumer (no SteamVR)");
     test_step.dependOn(&run.step);
+    const reload_test = b.addExecutable(.{ .name = "hot_reload_test", .use_lld = true, .root_module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true, .link_libcpp = true }) });
+    reload_test.root_module.addIncludePath(b.path("vendor/openvr"));
+    reload_test.root_module.addCSourceFiles(.{ .files = &.{"tests/hot_reload_test.cpp"}, .flags = &.{ "-std=c++20", "-UNDEBUG" } });
+    const run_reload = b.addRunArtifact(reload_test);
+    run_reload.addFileArg(shim.getEmittedBin());
+    run_reload.addFileArg(driver.getEmittedBin());
+    test_step.dependOn(&run_reload.step);
     const protocol_test = b.addTest(.{ .use_llvm = true, .use_lld = true, .root_module = b.createModule(.{
         .root_source_file = b.path("src/actor_test.zig"),
         .target = target,

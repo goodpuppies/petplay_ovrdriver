@@ -6,6 +6,7 @@ const sink = @import("virtual_display.zig");
 const direct = @import("direct.zig");
 const linux = std.os.linux;
 const profile = @import("display_profile.zig");
+const handover = @import("handover.zig");
 pub var enabled = std.atomic.Value(bool).init(false);
 pub var active = std.atomic.Value(bool).init(false);
 pub var failed = std.atomic.Value(bool).init(false);
@@ -25,6 +26,12 @@ var ring: ?@import("pose_ring.zig").Ring = null;
 /// Publishes held poses beside the control socket for the media worker. Optional.
 pub fn attachPoseRing(directory_fd: i32) void {
     if (directory_fd < 0 or ring != null) return;
+    // A hot reload keeps the mapping: reopening would reset the ring under the media worker.
+    if (handover.resuming) |h| if (h.hmd_ring.bytes) |bytes| {
+        ring = .{ .bytes = bytes[0..h.hmd_ring.len] };
+        @import("controllers.zig").attachPoseRing(directory_fd);
+        return;
+    };
     ring = @import("pose_ring.zig").open(directory_fd, "hmd-poses") catch null;
     @import("controllers.zig").attachPoseRing(directory_fd);
 }
@@ -128,6 +135,7 @@ pub fn start(ctx: *abi.Context, h: *abi.Host) void {
         failed.store(true, .release);
         return;
     };
+    if (handover.resuming) |saved| resumeFrom(saved);
     enabled.store(true, .release);
     const props_raw = ctx.vtable.getGenericInterface(ctx, abi.properties_version, &err);
     if (err != 0 or props_raw == null) {
@@ -143,6 +151,47 @@ pub fn start(ctx: *abi.Context, h: *abi.Host) void {
     if (!h.vtable.trackedDeviceAdded(h, "PETPLAY-SYNTHETIC-HMD-001", 1, &device) or
         (!direct.enabled.load(.acquire) and !profile.current.virtualDisplay and
             !h.vtable.trackedDeviceAdded(h, "PETPLAY-SYNTHETIC-DISPLAY-001", 5, &redirect_device))) failed.store(true, .release);
+}
+/// Hot reload (shim.zig): stops the pose loop and hands over the held head and the live eyes.
+/// The device stays registered; the shim replays its activation on the next build.
+pub fn suspendTo(out: *handover.Handover) void {
+    stop_requested.store(true, .release);
+    if (thread) |t| t.join();
+    thread = null;
+    std.Io.Threaded.mutexLock(&held_mutex);
+    defer std.Io.Threaded.mutexUnlock(&held_mutex);
+    if (held) |p| out.hmd_held = .{
+        .valid = true,
+        .position = p.position,
+        .rotation = .{ p.rotation.w, p.rotation.x, p.rotation.y, p.rotation.z },
+        .velocity = p.velocity,
+        .angular_velocity = p.angularVelocity,
+        .sequence = p.sequence,
+        .held_ns = p.held_ns,
+    };
+    const p = profile.current;
+    out.eyes_valid = true;
+    out.fov_tangents = .{ p.fovTanLeft, p.fovTanRight, p.fovTanUp, p.fovTanDown };
+    out.ipd_meters = p.ipdMeters;
+    out.render_width = p.renderWidth;
+    out.render_height = p.renderHeight;
+    if (ring) |r| out.hmd_ring = .{ .bytes = r.bytes.ptr, .len = r.bytes.len };
+}
+/// SteamVR already has the eyes the previous build gave it; this build reports the same.
+fn resumeFrom(saved: *const handover.Handover) void {
+    if (saved.eyes_valid) {
+        profile.current.fovTanLeft = saved.fov_tangents[0];
+        profile.current.fovTanRight = saved.fov_tangents[1];
+        profile.current.fovTanUp = saved.fov_tangents[2];
+        profile.current.fovTanDown = saved.fov_tangents[3];
+        profile.current.ipdMeters = saved.ipd_meters;
+        profile.current.renderWidth = saved.render_width;
+        profile.current.renderHeight = saved.render_height;
+    }
+    if (saved.hmd_held.valid) {
+        const p = saved.hmd_held;
+        held = .{ .position = p.position, .rotation = .{ .w = p.rotation[0], .x = p.rotation[1], .y = p.rotation[2], .z = p.rotation[3] }, .velocity = p.velocity, .angularVelocity = p.angular_velocity, .sequence = p.sequence, .held_ns = p.held_ns };
+    }
 }
 pub fn stop() void {
     deactivate(&device);

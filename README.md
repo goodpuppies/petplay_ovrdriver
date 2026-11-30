@@ -229,6 +229,7 @@ hangs during teardown, the recovery backup remains intact; stop the owned runtim
 | [ARCHITECTURE.md](ARCHITECTURE.md) | ABI, actor identity, IPC, process ownership and sampling boundaries. |
 | [LIVE-LAB.md](LIVE-LAB.md) | Synthetic HMD startup, display clock, scoped settings and recovery. |
 | [CONTROLLER-LAB.md](CONTROLLER-LAB.md) | Native controller commands and public pose/prediction controls. |
+| [HOT-RELOAD.md](HOT-RELOAD.md) | Swapping in a rebuilt driver while SteamVR runs; what can and can't change live. |
 | [DIRECT-MODE.md](DIRECT-MODE.md) | Shared Vulkan images, native layer submission and output limitations. |
 | [GPU-READBACK.md](GPU-READBACK.md) | Working producer-side readback and GPU completion controls. |
 | [PRESENT-BOUNDARY.md](PRESENT-BOUNDARY.md) | Presentation-path audit and the working completion contract at the compositor's present call. |

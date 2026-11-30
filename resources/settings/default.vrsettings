@@ -5,6 +5,7 @@
     "driverDirect": false,
     "socketDirectory": "",
     "syntheticControllers": false,
-    "syntheticControllerType": "petplay_synthetic"
+    "syntheticControllerType": "petplay_synthetic",
+    "hotReload": false
   }
 }

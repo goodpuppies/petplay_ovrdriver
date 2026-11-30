@@ -4,6 +4,7 @@ const abi = @import("abi.zig");
 const motion = @import("motion.zig");
 const clock = @import("virtual_display.zig");
 const linux = std.os.linux;
+const handover = @import("handover.zig");
 var mutex: std.Io.Mutex = .init;
 var host: ?*abi.Host = null;
 var properties: ?*abi.Properties = null;
@@ -79,7 +80,51 @@ var ring: ?@import("pose_ring.zig").Ring = null;
 /// newest pose arrived, with the hand (0 left, 1 right) in bit 0 of that arrival time.
 pub fn attachPoseRing(directory_fd: i32) void {
     if (directory_fd < 0 or ring != null) return;
+    // A hot reload keeps the mapping: reopening would reset the ring under its readers.
+    if (handover.resuming) |h| if (h.hand_ring.bytes) |bytes| {
+        ring = .{ .bytes = bytes[0..h.hand_ring.len] };
+        return;
+    };
     ring = @import("pose_ring.zig").open(directory_fd, "hand-poses") catch null;
+}
+/// Hot reload (shim.zig): stops the sampling thread and hands over each hand's held pose,
+/// inputs and model. The devices stay registered and their components stay SteamVR's.
+pub fn suspendTo(out: *handover.Handover) void {
+    stopping.store(true, .release);
+    if (thread) |t| t.join();
+    thread = null;
+    std.Io.Threaded.mutexLock(&mutex);
+    defer std.Io.Threaded.mutexUnlock(&mutex);
+    accepting = false;
+    for (hands, 0..) |c, i| {
+        const s = c.inputs;
+        out.hands[i] = .{
+            .held = if (c.held) |p| .{
+                .valid = true,
+                .position = p.position,
+                .rotation = .{ p.rotation.w, p.rotation.x, p.rotation.y, p.rotation.z },
+                .velocity = p.velocity,
+                .angular_velocity = p.angularVelocity,
+                .client_us = p.client_us,
+            } else .{},
+            .inputs = .{ .trigger = s.trigger, .grip = s.grip, .joystick = s.joystick, .joystick_click = s.joystickClick, .a = s.a, .b = s.b, .system = s.system },
+            .hidden = c.hidden,
+        };
+    }
+    if (ring) |r| out.hand_ring = .{ .bytes = r.bytes.ptr, .len = r.bytes.len };
+}
+fn resumeHands(h: *const handover.Handover) void {
+    for (&hands, h.hands) |*c, saved| {
+        const s = saved.inputs;
+        c.inputs = .{ .trigger = s.trigger, .grip = s.grip, .joystick = s.joystick, .joystickClick = s.joystick_click, .a = s.a, .b = s.b, .system = s.system };
+        c.hidden = saved.hidden;
+        if (saved.held.valid) {
+            const p = saved.held;
+            // No client-timed history carries over: the next samples rebuild it.
+            c.held = .{ .position = p.position, .rotation = .{ .w = p.rotation[0], .x = p.rotation[1], .y = p.rotation[2], .z = p.rotation[3] }, .velocity = p.velocity, .angularVelocity = p.angular_velocity };
+            c.held_ns = clock.nowNs();
+        }
+    }
 }
 /// The longest a held pose is carried forward; beyond it the client has stalled.
 const max_carry_s = 0.05;
@@ -279,6 +324,7 @@ pub fn start(ctx: *abi.Context, h: *abi.Host) void {
     next_id = 0;
     applied_id = 0;
     hands = .{ .{ .hand = 0 }, .{ .hand = 1 } };
+    if (handover.resuming) |saved| resumeHands(saved);
     accepting = true;
     std.Io.Threaded.mutexUnlock(&mutex);
     if (!h.vtable.trackedDeviceAdded(h, serials[0], 2, &hands[0].device) or !h.vtable.trackedDeviceAdded(h, serials[1], 2, &hands[1].device)) {

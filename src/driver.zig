@@ -5,6 +5,7 @@ const hmd = @import("hmd.zig");
 const ipc = @import("ipc.zig");
 pub var transport: ipc.Server = .{};
 const actor_mod = @import("actor.zig");
+const handover = @import("handover.zig");
 var host: ?*abi.Host = null;
 var actor: actor_mod.Actor = .{ .process_owner = "steamvr" };
 var request_busy = std.atomic.Value(bool).init(false);
@@ -29,6 +30,10 @@ const device_table: abi.Table(abi.DeviceMethods) = .{ .methods = .{
     .getPose = getPose,
 } };
 export fn HmdDriverFactory(name: ?[*:0]const u8, code: ?*i32) callconv(.c) ?*anyopaque {
+    return factory(name, code);
+}
+/// Not exported, so the shim's own `HmdDriverFactory` can never interpose on it.
+fn factory(name: ?[*:0]const u8, code: ?*i32) callconv(.c) ?*anyopaque {
     if (name) |n| if (std.mem.eql(u8, std.mem.span(n), abi.plugin_version)) {
         if (code) |c| c.* = 0;
         return &@import("compositor.zig").object;
@@ -58,7 +63,10 @@ fn init(_: *abi.Provider, context: ?*abi.Context) callconv(.c) i32 {
     state.initialized.store(true, .release);
     state.ipc_failed.store(false, .release);
     if (configureTransport(ctx)) {
-        transport.start() catch {
+        // A hot reload adopts the previous build's socket and session instead.
+        if (handover.resuming) |saved| transport.adopt(saved) catch {
+            state.ipc_failed.store(true, .release);
+        } else transport.start() catch {
             state.ipc_failed.store(true, .release);
         };
     } else state.ipc_failed.store(true, .release);
@@ -134,6 +142,42 @@ fn debugRequest(_: *abi.Device, request: [*:0]const u8, response: [*]u8, size: u
         @memcpy(response[0..out.len], out);
         response[out.len] = 0;
     }
+}
+const ImplApi = @import("impl_api.zig").ImplApi;
+/// For the shim (shim.zig): this build's entry points and hot-reload handover.
+const impl_api: ImplApi = .{ .handover_layout = handover.layout, .handover_size = @sizeOf(handover.Handover), .factory = factory, .suspend_to = suspendTo, .prepare_resume = prepareResume, .finish_resume = finishResume };
+export fn petplay_impl_api() callconv(.c) *const ImplApi {
+    return &impl_api;
+}
+/// Refused, with nothing stopped, for driver-direct and the camera: their GPU state doesn't
+/// transfer.
+fn suspendTo(buffer: *anyopaque, size: usize) callconv(.c) bool {
+    if (size < @sizeOf(handover.Handover)) return false;
+    if (@import("direct.zig").enabled.load(.acquire) or @import("camera.zig").enabled()) return false;
+    const out: *handover.Handover = @ptrCast(@alignCast(buffer));
+    out.* = .{};
+    transport.pauseTo(out);
+    hmd.suspendTo(out);
+    @import("controllers.zig").suspendTo(out);
+    state.initialized.store(false, .release);
+    return true;
+}
+var resumed: handover.Handover = .{};
+fn prepareResume(buffer: *const anyopaque, size: usize) callconv(.c) bool {
+    const bytes: [*]const u8 = @ptrCast(buffer);
+    if (size < 8) return false;
+    const header: *const extern struct { layout: u32, size: u32 } = @ptrCast(@alignCast(buffer));
+    if (header.layout != handover.layout) return false;
+    // Append-only: fields this build added keep their defaults.
+    resumed = .{};
+    const n = @min(@min(size, header.size), @sizeOf(handover.Handover));
+    @memcpy(std.mem.asBytes(&resumed)[0..n], bytes[0..n]);
+    resumed.size = @sizeOf(handover.Handover);
+    handover.resuming = &resumed;
+    return true;
+}
+fn finishResume() callconv(.c) void {
+    handover.resuming = null;
 }
 // Available only to the separate ABI-test root; these functions are not exported by the driver.
 pub fn testDevice() *abi.Device {
