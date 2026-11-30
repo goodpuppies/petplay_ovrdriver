@@ -313,7 +313,8 @@ fn parseEyes(payload: Value) !@import("hmd.zig").Eyes {
     };
     if (optionalField(payload, "ipdMeters")) |v| {
         const ipd = try number(v);
-        if (!(ipd >= 0.04 and ipd <= 0.09)) return error.InvalidIpd;
+        // 0: both eyes at the head centre, for a flat one-eye view (the lab's 2D mode).
+        if (!(ipd == 0 or (ipd >= 0.04 and ipd <= 0.09))) return error.InvalidIpd;
         eyes.ipdMeters = @floatCast(ipd);
     }
     inline for (.{ "renderWidth", "renderHeight" }) |name| {
