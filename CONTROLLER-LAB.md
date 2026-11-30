@@ -61,6 +61,11 @@ await postal.PostMessage({ target: id, type: "SETCONTROLLERINPUT",
 set to `"oculus_touch"` (the lab's `--touch-controllers`), the controllers present Touch input paths
 and controller type, so applications' own Touch bindings apply: VRChat's grab, menus and Action Menu
 work unmodified. The default `petplay_synthetic` profile still exposes only the trigger.
+Touch emulation also reports the Quest 3 Touch Plus render model and declares its `/pose/tip`,
+`/pose/base`, `/pose/handgrip` and `openxr_*` poses, as a real Touch does, so SteamVR's own laser
+and applications that read the tip (PetPlay) aim alike. `SETCONTROLLERMODEL {hand, hidden}` swaps
+in a model with the same pose components and no geometry (`resources/rendermodels`), for a 2D
+client that holds the hand just in front of the eye.
 
 A separate native worker samples on an absolute 250 Hz grid, skipping missed slots. No JSON,
 allocation or per-frame PetPlay message is needed there. State snapshots expose the applied

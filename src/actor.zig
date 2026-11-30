@@ -78,6 +78,11 @@ pub const Actor = struct {
             @import("hmd.zig").hold(parsed_pose) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
             return if (colon == null) null else try reply(allocator, me, from, typ, .{ .accepted = true });
         }
+        if (std.mem.eql(u8, base, "SETCONTROLLERMODEL")) {
+            const model = parseModel(payload) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
+            @import("controllers.zig").setHidden(model.hand, model.hidden) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
+            return if (colon == null) null else try reply(allocator, me, from, typ, .{ .accepted = true });
+        }
         if (std.mem.eql(u8, base, "SETCONTROLLERINPUT")) {
             const controllers = @import("controllers.zig");
             const parsed_input = parseInput(payload) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
@@ -284,6 +289,13 @@ fn parseHmdPose(payload: Value) !?@import("hmd.zig").HeldPose {
     };
 }
 /// The complete input state for one hand; omitted controls are released.
+/// `{hand, hidden}`: Touch emulation's controller model, shown or hidden.
+fn parseModel(payload: Value) !struct { hand: usize, hidden: bool } {
+    if (payload != .object) return error.ExpectedModelObject;
+    try rejectUnknown(payload, &.{ "hand", "hidden" });
+    const hidden = optionalField(payload, "hidden") orelse return error.MissingHidden;
+    return .{ .hand = try parseHand(payload), .hidden = try boolean(hidden) };
+}
 fn parseInput(payload: Value) !struct { hand: usize, state: @import("controllers.zig").InputState } {
     if (payload != .object) return error.ExpectedInputObject;
     try rejectUnknown(payload, &.{ "hand", "trigger", "grip", "joystick", "joystickClick", "a", "b", "system" });

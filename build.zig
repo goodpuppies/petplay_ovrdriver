@@ -10,15 +10,16 @@ pub fn build(b: *std.Build) void {
     b.installFile("resources/settings/default.vrsettings", "petplay/resources/settings/default.vrsettings");
     b.installFile("resources/input/synthetic_controller_profile.json", "petplay/resources/input/synthetic_controller_profile.json");
     b.installFile("resources/input/touch_emulation_profile.json", "petplay/resources/input/touch_emulation_profile.json");
+    b.installDirectory(.{ .source_dir = b.path("resources/rendermodels"), .install_dir = .prefix, .install_subdir = "petplay/resources/rendermodels" });
     const capture = b.addLibrary(.{ .name = "petplay_capture", .linkage = .dynamic, .root_module = b.createModule(.{ .root_source_file = b.path("src/capture_layer.zig"), .target = target, .optimize = optimize, .link_libc = true }) });
     capture.root_module.addIncludePath(b.path("vendor/vulkan"));
     const capture_install = b.addInstallArtifact(capture, .{});
     const capture_step = b.step("capture-layer", "Build optional request-driven Vulkan readback diagnostic");
     capture_step.dependOn(&capture_install.step);
-    const capture_test = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("src/capture_layer.zig"), .target = target, .optimize = optimize, .link_libc = true }) });
+    const capture_test = b.addTest(.{ .use_llvm = true, .use_lld = true, .root_module = b.createModule(.{ .root_source_file = b.path("src/capture_layer.zig"), .target = target, .optimize = optimize, .link_libc = true }) });
     capture_test.root_module.addIncludePath(b.path("vendor/vulkan"));
     capture_step.dependOn(&b.addRunArtifact(capture_test).step);
-    const actor = b.addExecutable(.{ .name = "petplay_ovrdriver_actor", .root_module = b.createModule(.{ .root_source_file = b.path("src/actor_host.zig"), .target = target, .optimize = optimize }) });
+    const actor = b.addExecutable(.{ .name = "petplay_ovrdriver_actor", .use_llvm = true, .use_lld = true, .root_module = b.createModule(.{ .root_source_file = b.path("src/actor_host.zig"), .target = target, .optimize = optimize }) });
     actor.root_module.addIncludePath(b.path("vendor/vulkan"));
     actor.root_module.link_libc = true;
     b.installArtifact(actor);
@@ -33,14 +34,14 @@ pub fn build(b: *std.Build) void {
     run.addFileArg(testlib.getEmittedBin());
     const test_step = b.step("test", "Validate pure Zig ABI with official-header C++ consumer (no SteamVR)");
     test_step.dependOn(&run.step);
-    const protocol_test = b.addTest(.{ .root_module = b.createModule(.{
+    const protocol_test = b.addTest(.{ .use_llvm = true, .use_lld = true, .root_module = b.createModule(.{
         .root_source_file = b.path("src/actor_test.zig"),
         .target = target,
         .optimize = optimize,
     }) });
     protocol_test.root_module.addIncludePath(b.path("vendor/vulkan"));
     protocol_test.root_module.link_libc = true;
-    const motion_tests = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("src/motion.zig"), .target = target, .optimize = optimize }) });
+    const motion_tests = b.addTest(.{ .use_llvm = true, .use_lld = true, .root_module = b.createModule(.{ .root_source_file = b.path("src/motion.zig"), .target = target, .optimize = optimize }) });
     test_step.dependOn(&b.addRunArtifact(motion_tests).step);
     const run_protocol = b.addRunArtifact(protocol_test);
     test_step.dependOn(&run_protocol.step);

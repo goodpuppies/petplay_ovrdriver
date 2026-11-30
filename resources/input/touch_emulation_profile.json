@@ -12,6 +12,11 @@
     "/input/y": { "type": "button", "click": true, "touch": true, "order": 5, "side": "left" },
     "/input/system": { "type": "button", "click": true, "order": 6 },
     "/pose/raw": { "type": "pose" },
+    "/pose/base": { "type": "pose" },
+    "/pose/handgrip": { "type": "pose" },
+    "/pose/tip": { "type": "pose" },
+    "/pose/openxr_aim": { "type": "pose" },
+    "/pose/openxr_grip": { "type": "pose" },
     "/output/haptic": { "type": "vibration", "order": 7 }
   },
   "default_bindings": []
