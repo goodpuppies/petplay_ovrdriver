@@ -78,6 +78,11 @@ pub const Actor = struct {
             @import("hmd.zig").hold(parsed_pose) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
             return if (colon == null) null else try reply(allocator, me, from, typ, .{ .accepted = true });
         }
+        if (std.mem.eql(u8, base, "SETDISPLAYEYES")) {
+            const eyes = parseEyes(payload) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
+            @import("hmd.zig").setEyes(eyes) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
+            return if (colon == null) null else try reply(allocator, me, from, typ, @import("display_profile.zig").current);
+        }
         if (std.mem.eql(u8, base, "SETCONTROLLERMODEL")) {
             const model = parseModel(payload) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
             @import("controllers.zig").setHidden(model.hand, model.hidden) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
@@ -289,6 +294,37 @@ fn parseHmdPose(payload: Value) !?@import("hmd.zig").HeldPose {
     };
 }
 /// The complete input state for one hand; omitted controls are released.
+/// `{fovTangents: [left, right, up, down], ipdMeters?, renderWidth?, renderHeight?}`; omitted
+/// fields keep their current values.
+fn parseEyes(payload: Value) !@import("hmd.zig").Eyes {
+    if (payload != .object) return error.ExpectedEyesObject;
+    try rejectUnknown(payload, &.{ "fovTangents", "ipdMeters", "renderWidth", "renderHeight" });
+    const current = @import("display_profile.zig").current;
+    const t = try finiteVector(4, optionalField(payload, "fovTangents") orelse return error.MissingFovTangents, 10);
+    for (t) |x| if (x < 0.05) return error.InvalidFovTangent;
+    var eyes: @import("hmd.zig").Eyes = .{
+        .fovTanLeft = @floatCast(t[0]),
+        .fovTanRight = @floatCast(t[1]),
+        .fovTanUp = @floatCast(t[2]),
+        .fovTanDown = @floatCast(t[3]),
+        .ipdMeters = current.ipdMeters,
+        .renderWidth = current.renderWidth,
+        .renderHeight = current.renderHeight,
+    };
+    if (optionalField(payload, "ipdMeters")) |v| {
+        const ipd = try number(v);
+        if (!(ipd >= 0.04 and ipd <= 0.09)) return error.InvalidIpd;
+        eyes.ipdMeters = @floatCast(ipd);
+    }
+    inline for (.{ "renderWidth", "renderHeight" }) |name| {
+        if (optionalField(payload, name)) |v| {
+            const n = try number(v);
+            if (!(n >= 64 and n <= 8192 and @floor(n) == n)) return error.InvalidRenderSize;
+            @field(eyes, name) = @intFromFloat(n);
+        }
+    }
+    return eyes;
+}
 /// `{hand, hidden}`: Touch emulation's controller model, shown or hidden.
 fn parseModel(payload: Value) !struct { hand: usize, hidden: bool } {
     if (payload != .object) return error.ExpectedModelObject;

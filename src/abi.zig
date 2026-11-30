@@ -34,12 +34,25 @@ pub const Context = extern struct {
         getDriverHandle: *const fn (*Context) callconv(.c) u64,
     },
 };
-// Only the first two host methods are used. A prefix view of the supplied runtime vtable.
+/// OpenVR HmdMatrix34_t (row-major 3×4) and HmdRect2_t (top-left x/y, bottom-right x/y).
+pub const Matrix34 = extern struct { m: [3][4]f32 };
+pub const Rect2 = extern struct { top_left: [2]f32, bottom_right: [2]f32 };
+/// IVRServerDriverHost_006 in vtable order; unused slots are opaque.
 pub const Host = extern struct {
     vtable: *const extern struct {
         trackedDeviceAdded: *const fn (*Host, [*:0]const u8, i32, *Device) callconv(.c) bool,
         trackedDevicePoseUpdated: *const fn (*Host, u32, *const Pose, u32) callconv(.c) void,
         vsyncEvent: *const fn (*Host, f64) callconv(.c) void,
+        /// (device, EVREventType, const VREvent_Data_t *, time offset); the union is ≤ 128 bytes.
+        vendorSpecificEvent: *const fn (*Host, u32, i32, *const [16]u64, f64) callconv(.c) void,
+        isExiting: usize,
+        pollNextEvent: usize,
+        getRawTrackedDevicePoses: usize,
+        requestRestart: usize,
+        getFrameTimings: usize,
+        setDisplayEyeToHead: *const fn (*Host, u32, *const Matrix34, *const Matrix34) callconv(.c) void,
+        setDisplayProjectionRaw: *const fn (*Host, u32, *const Rect2, *const Rect2) callconv(.c) void,
+        setRecommendedRenderTargetSize: *const fn (*Host, u32, u32, u32) callconv(.c) void,
     },
 };
 pub const ProviderMethods = extern struct {

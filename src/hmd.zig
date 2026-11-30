@@ -294,6 +294,49 @@ fn component(_: *abi.Device, name: [*:0]const u8) callconv(.c) ?*anyopaque {
     if (std.mem.eql(u8, std.mem.span(name), abi.display_version) or std.mem.eql(u8, std.mem.span(name), abi.display_legacy_version)) return &display;
     return null;
 }
+/// The eyes a client asks for: left-eye tangents (the right eye mirrors them), IPD and per-eye
+/// render size. The display (and with it the streamed picture) keeps its size.
+pub const Eyes = struct {
+    fovTanLeft: f32,
+    fovTanRight: f32,
+    fovTanUp: f32,
+    fovTanDown: f32,
+    ipdMeters: f32,
+    renderWidth: u32,
+    renderHeight: u32,
+};
+/// Changes the eyes live through the driver host's display setters, so a session can switch
+/// between a 2D client's 16:9 view and a headset's own views without restarting SteamVR
+/// (markdown/lab/README.md). The profile is updated first: later queries see the same values.
+pub fn setEyes(next: Eyes) !void {
+    const h = host orelse return error.HmdNotAdded;
+    if (!active.load(.acquire)) return error.HmdInactive;
+    var p = profile.current;
+    p.fovTanLeft = next.fovTanLeft;
+    p.fovTanRight = next.fovTanRight;
+    p.fovTanUp = next.fovTanUp;
+    p.fovTanDown = next.fovTanDown;
+    p.ipdMeters = next.ipdMeters;
+    p.renderWidth = next.renderWidth;
+    p.renderHeight = next.renderHeight;
+    profile.current = p;
+    var rects: [2]abi.Rect2 = undefined;
+    for (0..2) |eye| {
+        const t = p.eyeTangents(@intCast(eye));
+        rects[eye] = .{ .top_left = .{ t.left, t.top }, .bottom_right = .{ t.right, t.bottom } };
+    }
+    const half = p.ipdMeters / 2;
+    const left: abi.Matrix34 = .{ .m = .{ .{ 1, 0, 0, -half }, .{ 0, 1, 0, 0 }, .{ 0, 0, 1, 0 } } };
+    const right: abi.Matrix34 = .{ .m = .{ .{ 1, 0, 0, half }, .{ 0, 1, 0, 0 }, .{ 0, 0, 1, 0 } } };
+    if (!setProperty(f32, 2003, 1, p.ipdMeters)) return error.PropertyWriteFailed;
+    h.vtable.setDisplayEyeToHead(h, index, &left, &right);
+    h.vtable.setDisplayProjectionRaw(h, index, &rects[0], &rects[1]);
+    h.vtable.setRecommendedRenderTargetSize(h, index, p.renderWidth, p.renderHeight);
+    // The compositor keeps the eyes it started with until told the lens changed (ALVR does the
+    // same after SetDisplayProjectionRaw); vrserver alone already reports the new projection.
+    const no_data: [16]u64 = @splat(0);
+    h.vtable.vendorSpecificEvent(h, index, 110, &no_data, 0); // VREvent_LensDistortionChanged
+}
 fn debugRequest(_: *abi.Device, _: [*:0]const u8, out: [*]u8, size: u32) callconv(.c) void {
     if (size > 0) out[0] = 0;
 }
