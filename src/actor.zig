@@ -85,7 +85,7 @@ pub const Actor = struct {
         }
         if (std.mem.eql(u8, base, "SETCONTROLLERMODEL")) {
             const model = parseModel(payload) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
-            @import("controllers.zig").setHidden(model.hand, model.hidden) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
+            @import("controllers.zig").setModel(model.hand, model.hidden, model.vrchat_aim) catch |err| return if (colon == null) null else try commandError(allocator, me, from, typ, @errorName(err));
             return if (colon == null) null else try reply(allocator, me, from, typ, .{ .accepted = true });
         }
         if (std.mem.eql(u8, base, "SETCONTROLLERINPUT")) {
@@ -327,11 +327,18 @@ fn parseEyes(payload: Value) !@import("hmd.zig").Eyes {
     return eyes;
 }
 /// `{hand, hidden}`: Touch emulation's controller model, shown or hidden.
-fn parseModel(payload: Value) !struct { hand: usize, hidden: bool } {
+/// `{hand, hidden, aim?}`: `aim` "vrchat" puts a hidden hand's tip on VRChat's pointer ray;
+/// "tip" (the default) keeps the controller's own.
+fn parseModel(payload: Value) !struct { hand: usize, hidden: bool, vrchat_aim: bool } {
     if (payload != .object) return error.ExpectedModelObject;
-    try rejectUnknown(payload, &.{ "hand", "hidden" });
+    try rejectUnknown(payload, &.{ "hand", "hidden", "aim" });
     const hidden = optionalField(payload, "hidden") orelse return error.MissingHidden;
-    return .{ .hand = try parseHand(payload), .hidden = try boolean(hidden) };
+    var vrchat_aim = false;
+    if (optionalField(payload, "aim")) |aim| {
+        if (aim != .string) return error.ExpectedAimString;
+        if (std.mem.eql(u8, aim.string, "vrchat")) vrchat_aim = true else if (!std.mem.eql(u8, aim.string, "tip")) return error.UnknownAim;
+    }
+    return .{ .hand = try parseHand(payload), .hidden = try boolean(hidden), .vrchat_aim = vrchat_aim };
 }
 fn parseInput(payload: Value) !struct { hand: usize, state: @import("controllers.zig").InputState } {
     if (payload != .object) return error.ExpectedInputObject;

@@ -58,6 +58,8 @@ pub const Handover = extern struct {
     // Controllers (controllers.zig).
     hands: [2]Hand = .{ .{}, .{} },
     hand_ring: Ring = .{},
+    // Appended: each hidden hand's tip follows VRChat's pointer (`setModel`).
+    hand_vrchat_aim: [2]bool = .{ false, false },
 };
 
 /// Set by the shim before a resumed build's provider init; null on a normal start.

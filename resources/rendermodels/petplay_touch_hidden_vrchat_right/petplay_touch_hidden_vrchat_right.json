@@ -1,0 +1,130 @@
+{
+  "components": {
+    "base": {
+      "component_local": {
+        "origin": [
+          0.0034,
+          -0.0034,
+          0.1491
+        ],
+        "rotate_xyz": [
+          -0.4,
+          180.0,
+          0.0
+        ]
+      }
+    },
+    "tip": {
+      "component_local": {
+        "origin": [
+          0.001306,
+          -0.030781,
+          0.028939
+        ],
+        "rotate_xyz": [
+          -40.379,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "openxr_aim": {
+      "component_local": {
+        "origin": [
+          -0.007,
+          -0.03894766,
+          0.00949694
+        ],
+        "rotate_xyz": [
+          -39.4,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "openxr_grip": {
+      "component_local": {
+        "origin": [
+          -0.007,
+          -0.00182941,
+          0.1019482
+        ],
+        "rotate_xyz": [
+          20.6,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "openxr_pinch": {
+      "component_local": {
+        "origin": [
+          -0.043,
+          -0.015779,
+          0.037701
+        ],
+        "rotate_xyz": [
+          -90.0,
+          -39.4,
+          -90.0
+        ]
+      }
+    },
+    "openxr_poke": {
+      "component_local": {
+        "origin": [
+          0.0225,
+          -0.066903,
+          0.015637
+        ],
+        "rotate_xyz": [
+          -6.3,
+          -45.1,
+          -89.2
+        ]
+      }
+    },
+    "openxr_handmodel": {
+      "component_local": {
+        "origin": [
+          0.01125,
+          -0.00182941,
+          0.1019482
+        ],
+        "rotate_xyz": [
+          -39.4,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "handgrip": {
+      "component_local": {
+        "origin": [
+          0.0,
+          0.003,
+          0.097
+        ],
+        "rotate_xyz": [
+          5.037,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "grip": {
+      "component_local": {
+        "origin": [
+          0.0,
+          0.003,
+          0.097
+        ],
+        "rotate_xyz": [
+          5.037,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  }
+}

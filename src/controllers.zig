@@ -110,11 +110,13 @@ pub fn suspendTo(out: *handover.Handover) void {
             .inputs = .{ .trigger = s.trigger, .grip = s.grip, .joystick = s.joystick, .joystick_click = s.joystickClick, .a = s.a, .b = s.b, .system = s.system },
             .hidden = c.hidden,
         };
+        out.hand_vrchat_aim[i] = c.vrchat_aim;
     }
     if (ring) |r| out.hand_ring = .{ .bytes = r.bytes.ptr, .len = r.bytes.len };
 }
 fn resumeHands(h: *const handover.Handover) void {
-    for (&hands, h.hands) |*c, saved| {
+    for (&hands, h.hands, h.hand_vrchat_aim) |*c, saved, vrchat_aim| {
+        c.vrchat_aim = vrchat_aim;
         const s = saved.inputs;
         c.inputs = .{ .trigger = s.trigger, .grip = s.grip, .joystick = s.joystick, .joystickClick = s.joystick_click, .a = s.a, .b = s.b, .system = s.system };
         c.hidden = saved.hidden;
@@ -276,8 +278,10 @@ const Controller = struct {
     /// The margin in use, moved toward `latchMargin` slowly (see `latchAndPublish`).
     margin_ns: i64 = 0,
     inputs: InputState = .{},
-    /// Touch emulation: show the geometry-free render model (`setHidden`).
+    /// Touch emulation: show the geometry-free render model (`setModel`).
     hidden: bool = false,
+    /// With `hidden`: the variant whose tip is VRChat's pointer ray (`setModel`).
+    vrchat_aim: bool = false,
     updates: u64 = 0,
     sample_ns: u64 = 0,
     submit_ns: u64 = 0,
@@ -392,20 +396,25 @@ pub fn hold(hand: usize, pose: ?HeldPose) !void {
 }
 /// Touch emulation's render model per hand. The hidden one (resources/rendermodels) has the same
 /// pose components (tip, grip, …) and no geometry, so aiming is unchanged and nothing is drawn: a
-/// 2D client holds the hand just in front of the eye, on the cursor's ray.
-fn renderModel(hand: usize, hidden: bool) [:0]const u8 {
+/// 2D client holds the hand on the cursor's ray. The hidden VRChat variant moves only the tip, onto
+/// VRChat's own pointer ray (VRChat aims from `/pose/raw` with an offset of its own; measured in
+/// markdown/lab/README.md, "VRChat's laser"), so SteamVR, PetPlay and VRChat all aim along one line.
+fn renderModel(hand: usize, hidden: bool, vrchat_aim: bool) [:0]const u8 {
+    if (hidden and vrchat_aim) return if (hand == 0) "{petplay}petplay_touch_hidden_vrchat_left" else "{petplay}petplay_touch_hidden_vrchat_right";
     if (hidden) return if (hand == 0) "{petplay}petplay_touch_hidden_left" else "{petplay}petplay_touch_hidden_right";
     return if (hand == 0) "oculus_quest_plus_controller_left" else "oculus_quest_plus_controller_right";
 }
-/// Shows or hides one hand's controller model (Touch emulation only); kept across reactivation.
-pub fn setHidden(hand: usize, hidden: bool) !void {
+/// Shows or hides one hand's controller model, and picks the hidden one's aim (Touch emulation
+/// only); kept across reactivation.
+pub fn setModel(hand: usize, hidden: bool, vrchat_aim: bool) !void {
     std.Io.Threaded.mutexLock(&mutex);
     defer std.Io.Threaded.mutexUnlock(&mutex);
     if (!accepting) return error.ControllersDisabled;
     if (!touch_emulation) return error.RequiresTouchEmulation;
     const c = &hands[hand];
     c.hidden = hidden;
-    if (c.active and !string(c, 1003, renderModel(c.hand, hidden))) return error.PropertyWriteFailed;
+    c.vrchat_aim = vrchat_aim;
+    if (c.active and !string(c, 1003, renderModel(c.hand, hidden, vrchat_aim))) return error.PropertyWriteFailed;
 }
 /// Replaces one hand's scripted input state and publishes it to the runtime.
 pub fn setInput(hand: usize, next: InputState) !void {
@@ -533,7 +542,7 @@ fn activate(device: *abi.Device, id: u32) callconv(.c) i32 {
         string(c, 1037, if (touch_emulation) "{petplay}/input/touch_emulation_profile.json" else "{petplay}/input/synthetic_controller_profile.json") and
         // A Touch render model gives the profile's /pose/tip etc. their components, so SteamVR's
         // own laser and applications reading the tip (PetPlay) aim the same way, as with real Touch.
-        (!touch_emulation or string(c, 1003, renderModel(c.hand, c.hidden))) and
+        (!touch_emulation or string(c, 1003, renderModel(c.hand, c.hidden, c.vrchat_aim))) and
         write(c, 3007, 2, @as(i32, if (c.hand == 0) 1 else 2)) and write(c, 2004, 3, @as(u64, 0x505054455354));
     const in = input.?;
     const container = properties.?.vtable.container(properties.?, id);
