@@ -398,11 +398,12 @@ pub fn hold(hand: usize, pose: ?HeldPose) !void {
 /// pose components (grip, …) and no geometry, so nothing is drawn: a 2D client holds the hand on
 /// the cursor's ray. The 2D one moves the tip 35 cm back along its aim, toward the eye, so the
 /// laser starts near the eye while the controller stays out at arm's length: a window closer than
-/// the controller is still in front of the laser. The hidden VRChat variant moves only the tip, onto
-/// VRChat's own pointer ray (VRChat aims from `/pose/raw` with an offset of its own; measured in
-/// markdown/lab/README.md, "VRChat's laser"), so SteamVR, PetPlay and VRChat all aim along one line.
+/// the controller is still in front of the laser. The hidden VRChat variant puts the tip on VRChat's
+/// own pointer ray (VRChat aims from `/pose/raw` with an offset of its own; measured in
+/// markdown/lab/README.md, "VRChat's laser"), so SteamVR, PetPlay and VRChat all aim along one line,
+/// and likewise 35 cm back along it, toward the eye.
 fn renderModel(hand: usize, hidden: bool, vrchat_aim: bool) [:0]const u8 {
-    if (hidden and vrchat_aim) return if (hand == 0) "{petplay}petplay_touch_hidden_vrchat_left" else "{petplay}petplay_touch_hidden_vrchat_right";
+    if (hidden and vrchat_aim) return if (hand == 0) "{petplay}petplay_touch_hidden_vrchat_near_left" else "{petplay}petplay_touch_hidden_vrchat_near_right";
     if (hidden) return if (hand == 0) "{petplay}petplay_touch_hidden_2d_left" else "{petplay}petplay_touch_hidden_2d_right";
     return if (hand == 0) "oculus_quest_plus_controller_left" else "oculus_quest_plus_controller_right";
 }

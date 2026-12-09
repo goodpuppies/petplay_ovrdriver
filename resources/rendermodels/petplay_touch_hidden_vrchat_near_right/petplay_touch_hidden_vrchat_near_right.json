@@ -3,7 +3,7 @@
     "base": {
       "component_local": {
         "origin": [
-          -0.0034,
+          0.0034,
           -0.0034,
           0.1491
         ],
@@ -17,9 +17,9 @@
     "tip": {
       "component_local": {
         "origin": [
-          -0.001306,
-          -0.030781,
-          0.028939
+          0.001306,
+          0.195963,
+          0.295561
         ],
         "rotate_xyz": [
           -40.379,
@@ -31,7 +31,7 @@
     "openxr_aim": {
       "component_local": {
         "origin": [
-          0.007,
+          -0.007,
           -0.03894766,
           0.00949694
         ],
@@ -45,7 +45,7 @@
     "openxr_grip": {
       "component_local": {
         "origin": [
-          0.007,
+          -0.007,
           -0.00182941,
           0.1019482
         ],
@@ -59,7 +59,7 @@
     "openxr_pinch": {
       "component_local": {
         "origin": [
-          0.043,
+          -0.043,
           -0.015779,
           0.037701
         ],
@@ -73,9 +73,9 @@
     "openxr_poke": {
       "component_local": {
         "origin": [
-          -0.0225,
+          0.0225,
           -0.066903,
-          0.015636
+          0.015637
         ],
         "rotate_xyz": [
           -6.3,
@@ -87,7 +87,7 @@
     "openxr_handmodel": {
       "component_local": {
         "origin": [
-          -0.01125,
+          0.01125,
           -0.00182941,
           0.1019482
         ],
